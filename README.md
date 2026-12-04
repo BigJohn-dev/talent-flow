@@ -1,5 +1,59 @@
 # talent-flow
 
+## 🔒 Security Notice
+
+**This repository has implemented comprehensive security measures to prevent credential leaks.**
+
+- ⚠️ **Never commit secrets** - All credentials must be stored as environment variables
+- ✅ **Automated secret scanning** - CI/CD blocks commits containing secrets
+- 📝 **Use `.env.example`** - Template for required environment variables
+- 🔄 **Rotate credentials regularly** - See [Credential Rotation Guide](docs/CREDENTIAL_ROTATION_GUIDE.md)
+
+**For security vulnerabilities, see [SECURITY.md](SECURITY.md)**
+
+## 🚀 Quick Start
+
+### Local Development Setup
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/akele24/talent-flow.git
+   cd talent-flow
+   ```
+
+2. **Set up environment variables**
+   ```bash
+   cp .env.example .env.local
+   # Edit .env.local with your development credentials
+   # NEVER commit .env.local!
+   ```
+
+3. **Run the application**
+   ```bash
+   cd app
+   mvn clean install
+   mvn spring-boot:run
+   ```
+
+4. **Install pre-commit hooks (recommended)**
+   ```bash
+   pip install pre-commit
+   pre-commit install
+   ```
+
+The application will start on `http://localhost:8080`
+
+### Environment Variables
+
+All required environment variables are listed in [`.env.example`](.env.example). Key categories:
+
+- **Database**: MongoDB connection
+- **Authentication**: JWT configuration
+- **Email**: SMTP credentials (Brevo)
+- **Storage**: Cloudinary or AWS S3
+- **Application**: Server configuration
+
+**Never commit files containing real credentials!**
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on pushes to `development` and `main`, and on manual dispatch.
@@ -104,4 +158,44 @@ Then check `http://localhost:8080/actuator/health`, or run `docker ps` and wait 
 3. In **Project Settings > Environment Variables**, add production values for every **required** variable above, plus the S3 variables if file uploads are used.
 4. Run `vercel --prod`.
 
+- Production profile is configured in [application-prod.yml](app/src/main/resources/application-prod.yml).
+- Health check endpoint is `/actuator/health`.
+- Keep `ADMIN_SEED_ENABLED=false` after initial provisioning.
+
+## 📚 Documentation
+
+- [Security Policy](SECURITY.md) - Security best practices and vulnerability reporting
+- [Credential Rotation Guide](docs/CREDENTIAL_ROTATION_GUIDE.md) - How to rotate credentials
+- [Documentation Index](docs/README.md) - All documentation
+
+## 🛡️ Security Features
+
+- Automated secret scanning with Gitleaks and TruffleHog
+- Pre-commit hooks to prevent credential commits
+- CI/CD pipeline blocks on detected secrets
+- Comprehensive `.gitignore` for sensitive files
+- Multi-tenant data isolation
+- JWT-based authentication
+- BCrypt password hashing
+- CORS and CSRF protection
+
+## 🤝 Contributing
+
+Before submitting a PR:
+
+1. Install pre-commit hooks: `pre-commit install`
+2. Ensure no secrets in code
+3. Update `.env.example` if adding new variables
+4. Run tests: `mvn test`
+5. Follow security checklist in [SECURITY.md](SECURITY.md)
+
+## 📄 License
+
+[Add your license here]
+
+## 📞 Support
+
+- **Issues**: [GitHub Issues](https://github.com/akele24/talent-flow/issues)
+- **Security**: security@talentflow.com
+- **General**: team@talentflow.com
 The health endpoint is `/actuator/health`.
