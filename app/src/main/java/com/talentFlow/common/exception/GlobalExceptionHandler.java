@@ -5,6 +5,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -70,6 +71,18 @@ public class GlobalExceptionHandler {
         log.warn("No route or static resource found for path {}", request.getRequestURI());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(buildBody(HttpStatus.NOT_FOUND, "Resource not found", request));
+    }
+
+    /**
+     * {@code @PreAuthorize} failures are thrown inside the controller call, so without this handler the
+     * generic {@link Exception} handler below would turn a missing role into a 500.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException exception,
+                                                                  HttpServletRequest request) {
+        log.warn("Access denied for path {}", request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(buildBody(HttpStatus.FORBIDDEN, "Access denied", request));
     }
 
     @ExceptionHandler(Exception.class)

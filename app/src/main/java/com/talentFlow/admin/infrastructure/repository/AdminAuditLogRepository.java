@@ -5,5 +5,5 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.UUID;
 
-public interface AdminAuditLogRepository extends MongoRepository<AdminAuditLog, UUID> {
+public interface AdminAuditLogRepository extends MongoRepository<AdminAuditLog, UUID>, AdminAuditLogRepositoryCustom {
 }
