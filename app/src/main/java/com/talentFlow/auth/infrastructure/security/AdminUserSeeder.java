@@ -97,6 +97,7 @@ public class AdminUserSeeder implements CommandLineRunner {
             }
             if (updatePassword) {
                 user.setPasswordHash(passwordEncoder.encode(adminPassword));
+                user.revokeAllTokens();
                 changed = true;
             }
             if (user.getRole() != RoleName.SUPER_ADMIN) {

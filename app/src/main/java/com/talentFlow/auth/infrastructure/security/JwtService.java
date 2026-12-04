@@ -16,6 +16,9 @@ import java.util.UUID;
 @Service
 public class JwtService {
 
+    static final String ORG_ID_CLAIM = "orgId";
+    static final String TOKEN_VERSION_CLAIM = "ver";
+
     private final SecretKey signingKey;
     private final long expirationSeconds;
 
@@ -32,54 +35,86 @@ public class JwtService {
     }
 
     public String generateToken(UserDetails userDetails) {
-        return generateToken(userDetails.getUsername());
+        int tokenVersion = userDetails instanceof UserPrincipal principal ? principal.getTokenVersion() : 0;
+        return generateToken(userDetails.getUsername(), null, tokenVersion);
     }
 
     public String generateToken(String subject) {
-        return generateToken(subject, null);
+        return generateToken(subject, null, 0);
     }
 
     public String generateToken(String subject, UUID organizationId) {
+        return generateToken(subject, organizationId, 0);
+    }
+
+    /**
+     * Issues a signed access token carrying a unique {@code jti} (used for per-token revocation on logout)
+     * and the user's current token version (used to revoke every token of a user at once).
+     */
+    public String generateToken(String subject, UUID organizationId, int tokenVersion) {
         Instant now = Instant.now();
         Instant expiry = now.plusSeconds(expirationSeconds);
         var builder = Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(subject)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
+                .claim(TOKEN_VERSION_CLAIM, tokenVersion)
                 .signWith(signingKey);
         if (organizationId != null) {
-            builder.claim("orgId", organizationId.toString());
+            builder.claim(ORG_ID_CLAIM, organizationId.toString());
         }
         return builder.compact();
     }
 
-    public String extractOrganizationId(String token) {
-        Object orgId = extractAllClaims(token).get("orgId");
-        return orgId == null ? null : orgId.toString();
-    }
-
-    public String extractUsername(String token) {
-        return extractAllClaims(token).getSubject();
-    }
-
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        String username = extractUsername(token);
-        return username.equals(userDetails.getUsername()) && !isTokenExpired(token);
-    }
-
-    public long getExpirationSeconds() {
-        return expirationSeconds;
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractAllClaims(token).getExpiration().before(new Date());
-    }
-
-    private Claims extractAllClaims(String token) {
+    /**
+     * Verifies the signature and expiry and returns the claims.
+     *
+     * @throws io.jsonwebtoken.JwtException if the token is malformed, tampered with or expired
+     */
+    public Claims parseClaims(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    public String extractOrganizationId(String token) {
+        Object orgId = parseClaims(token).get(ORG_ID_CLAIM);
+        return orgId == null ? null : orgId.toString();
+    }
+
+    public String extractUsername(String token) {
+        return parseClaims(token).getSubject();
+    }
+
+    /** Tokens issued before versioning existed carry no {@code ver} claim and are treated as version 0. */
+    public int extractTokenVersion(Claims claims) {
+        Object version = claims.get(TOKEN_VERSION_CLAIM);
+        return version instanceof Number number ? number.intValue() : 0;
+    }
+
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        return isTokenValid(parseClaims(token), userDetails);
+    }
+
+    /**
+     * A token is valid for a user when it belongs to them, has not expired, and was issued
+     * at the user's current token version.
+     */
+    public boolean isTokenValid(Claims claims, UserDetails userDetails) {
+        if (!userDetails.getUsername().equals(claims.getSubject())) {
+            return false;
+        }
+        if (claims.getExpiration() == null || claims.getExpiration().before(new Date())) {
+            return false;
+        }
+        int currentVersion = userDetails instanceof UserPrincipal principal ? principal.getTokenVersion() : 0;
+        return extractTokenVersion(claims) == currentVersion;
+    }
+
+    public long getExpirationSeconds() {
+        return expirationSeconds;
     }
 }
