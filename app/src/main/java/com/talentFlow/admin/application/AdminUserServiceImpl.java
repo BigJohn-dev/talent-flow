@@ -16,6 +16,7 @@ import com.talentFlow.auth.infrastructure.mail.AuthMailService;
 import com.talentFlow.auth.infrastructure.repository.UserRepository;
 import com.talentFlow.common.exception.ApiException;
 import com.talentFlow.notification.application.NotificationService;
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +56,25 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     public Page<AdminUserSummaryResponse> listUsers(String query, UserStatus status, Pageable pageable) {
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can see all users across organizations
+            return listUsersGlobally(query, status, pageable);
+        }
+        
+        Page<User> users;
+        if (query != null && !query.isBlank()) {
+            users = userRepository.searchByOrganizationIdAndQuery(orgId, query.trim(), pageable);
+        } else if (status != null) {
+            users = userRepository.findByOrganizationIdAndStatus(orgId, status, pageable);
+        } else {
+            // Use the tenant-scoped method directly with pagination support
+            users = userRepository.findAll(pageable);
+        }
+        return users.map(this::toSummaryResponse);
+    }
+
+    private Page<AdminUserSummaryResponse> listUsersGlobally(String query, UserStatus status, Pageable pageable) {
         Page<User> users;
         if (query != null && !query.isBlank()) {
             users = userRepository.searchByQuery(query.trim(), pageable);
@@ -68,6 +88,35 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     public Page<AdminUserSummaryResponse> listInstructors(String query, UserStatus status, Pageable pageable) {
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can see all instructors across organizations
+            return listInstructorsGlobally(query, status, pageable);
+        }
+        
+        Page<User> instructors;
+        if (query != null && !query.isBlank()) {
+            String trimmedQuery = query.trim();
+            if (status != null) {
+                instructors = userRepository.searchByOrganizationIdAndRoleAndStatusAndQuery(
+                        orgId,
+                        RoleName.INSTRUCTOR,
+                        status,
+                        trimmedQuery,
+                        pageable
+                );
+            } else {
+                instructors = userRepository.searchByOrganizationIdAndRoleAndQuery(orgId, RoleName.INSTRUCTOR, trimmedQuery, pageable);
+            }
+        } else if (status != null) {
+            instructors = userRepository.findByOrganizationIdAndRoleAndStatus(orgId, RoleName.INSTRUCTOR, status, pageable);
+        } else {
+            instructors = userRepository.findByOrganizationIdAndRole(orgId, RoleName.INSTRUCTOR, pageable);
+        }
+        return instructors.map(this::toSummaryResponse);
+    }
+
+    private Page<AdminUserSummaryResponse> listInstructorsGlobally(String query, UserStatus status, Pageable pageable) {
         Page<User> instructors;
         if (query != null && !query.isBlank()) {
             String trimmedQuery = query.trim();
@@ -257,8 +306,15 @@ public class AdminUserServiceImpl implements AdminUserService {
     }
 
     private User getUserOrThrow(UUID userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can access any user
+            return userRepository.findById(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        }
+        // ORG_ADMIN: can only access users within their organization
+        return userRepository.findByIdInCurrentTenant(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found in your organization"));
     }
 
     private void writeAudit(User actor, String action, String resourceType, UUID resourceId, String details) {

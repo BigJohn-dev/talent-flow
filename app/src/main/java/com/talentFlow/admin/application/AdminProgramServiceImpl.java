@@ -20,6 +20,7 @@ import com.talentFlow.auth.domain.enums.RoleName;
 import com.talentFlow.auth.infrastructure.repository.UserRepository;
 import com.talentFlow.common.exception.ApiException;
 import com.talentFlow.notification.application.NotificationService;
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -47,7 +48,8 @@ public class AdminProgramServiceImpl implements AdminProgramService {
 
     @Override
     public CohortResponse createCohort(CreateCohortRequest request, User actor) {
-        if (cohortRepository.existsByNameIgnoreCase(request.name().trim())) {
+        UUID orgId = actor.getOrganization().getId();
+        if (cohortRepository.existsByOrganizationIdAndNameIgnoreCase(orgId, request.name().trim())) {
             throw new ApiException(HttpStatus.CONFLICT, "Cohort name already exists");
         }
         if (request.startDate().isBefore(java.time.LocalDate.now())) {
@@ -70,6 +72,7 @@ public class AdminProgramServiceImpl implements AdminProgramService {
         cohort.setStartDate(request.startDate());
         cohort.setEndDate(request.endDate());
         cohort.setActive(true);
+        cohort.setOrganization(actor.getOrganization());
         Cohort saved = cohortRepository.save(cohort);
 
         writeAudit(actor, "COHORT_CREATED", "COHORT", saved.getId(), "Created cohort " + saved.getName());
@@ -78,14 +81,21 @@ public class AdminProgramServiceImpl implements AdminProgramService {
 
     @Override
     public List<CohortResponse> listAllCohorts() {
-        return cohortRepository.findAll().stream().map(this::toCohortResponse).toList();
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can see all cohorts across organizations
+            return cohortRepository.findAll().stream().map(this::toCohortResponse).toList();
+        }
+        return cohortRepository.findByOrganizationIdOrderByNameAsc(orgId).stream()
+                .map(this::toCohortResponse).toList();
     }
 
     @Override
     public ProjectTeamResponse createProjectTeam(CreateProjectTeamRequest request, User actor) {
-        Cohort cohort = cohortRepository.findById(request.cohortId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Cohort not found"));
-        projectTeamRepository.findByCohortIdAndNameIgnoreCase(cohort.getId(), request.name().trim()).ifPresent(t -> {
+        UUID orgId = actor.getOrganization().getId();
+        Cohort cohort = cohortRepository.findByIdInCurrentTenant(request.cohortId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Cohort not found in your organization"));
+        projectTeamRepository.findByOrganizationIdAndCohortIdAndNameIgnoreCase(orgId, cohort.getId(), request.name().trim()).ifPresent(t -> {
             throw new ApiException(HttpStatus.CONFLICT, "Team name already exists in this cohort");
         });
 
@@ -93,6 +103,7 @@ public class AdminProgramServiceImpl implements AdminProgramService {
         team.setCohort(cohort);
         team.setName(request.name().trim());
         team.setDescription(request.description());
+        team.setOrganization(actor.getOrganization());
         ProjectTeam saved = projectTeamRepository.save(team);
 
         writeAudit(actor, "TEAM_CREATED", "TEAM", saved.getId(), "Created team " + saved.getName());
@@ -101,15 +112,22 @@ public class AdminProgramServiceImpl implements AdminProgramService {
 
     @Override
     public List<ProjectTeamResponse> listAllProjectTeams() {
-        return projectTeamRepository.findAll().stream().map(this::toTeamResponse).toList();
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can see all teams across organizations
+            return projectTeamRepository.findAll().stream().map(this::toTeamResponse).toList();
+        }
+        return projectTeamRepository.findAllInCurrentTenant().stream()
+                .map(this::toTeamResponse).toList();
     }
 
     @Override
     public TeamMemberResponse allocateUserToTeam(UUID teamId, AllocateUserToTeamRequest request, User actor) {
-        ProjectTeam team = projectTeamRepository.findById(teamId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Team not found"));
-        User user = userRepository.findById(request.userId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        UUID orgId = actor.getOrganization().getId();
+        ProjectTeam team = projectTeamRepository.findByIdInCurrentTenant(teamId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Team not found in your organization"));
+        User user = userRepository.findByIdInCurrentTenant(request.userId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found in your organization"));
 
         String id = TeamMember.buildId(team.getId(), user.getId());
         boolean alreadyMember = teamMemberRepository.existsById(id);
@@ -123,6 +141,7 @@ public class AdminProgramServiceImpl implements AdminProgramService {
         member.setTeam(team);
         member.setUser(user);
         member.setTeamRole(request.teamRole().trim());
+        member.setOrganization(actor.getOrganization());
 
         TeamMember saved = teamMemberRepository.save(member);
         writeAudit(actor, "TEAM_MEMBER_ALLOCATED", "TEAM", team.getId(),
@@ -139,8 +158,8 @@ public class AdminProgramServiceImpl implements AdminProgramService {
 
     @Override
     public AutoAllocateTeamMembersResponse autoAllocateUnallocatedInterns(UUID teamId, User actor) {
-        ProjectTeam team = projectTeamRepository.findById(teamId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Team not found"));
+        ProjectTeam team = projectTeamRepository.findByIdInCurrentTenant(teamId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Team not found in your organization"));
 
         long currentTeamSize = teamMemberRepository.countByTeamId(teamId);
         if (currentTeamSize > 0) {
@@ -151,6 +170,7 @@ public class AdminProgramServiceImpl implements AdminProgramService {
         }
 
         int slotsToFill = (int) (MAX_TEAM_SIZE - currentTeamSize);
+        // findUnallocatedInterns already tenant-scoped via UserRepositoryImpl
         List<User> unallocatedInterns = userRepository.findUnallocatedInterns(
                 RoleName.LEARNER,
                 PageRequest.of(0, slotsToFill)
@@ -167,6 +187,7 @@ public class AdminProgramServiceImpl implements AdminProgramService {
             member.setTeam(team);
             member.setUser(intern);
             member.setTeamRole("INTERN");
+            member.setOrganization(actor.getOrganization());
             teamMemberRepository.save(member);
             notifyTeamAllocated(team, intern, "INTERN", true);
 
@@ -201,7 +222,13 @@ public class AdminProgramServiceImpl implements AdminProgramService {
 
     @Override
     public List<ProjectTeamResponse> listCohortTeams(UUID cohortId) {
-        return projectTeamRepository.findByCohortId(cohortId).stream().map(this::toTeamResponse).toList();
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: Legacy behavior - no tenant check
+            return projectTeamRepository.findByCohortId(cohortId).stream().map(this::toTeamResponse).toList();
+        }
+        return projectTeamRepository.findByOrganizationIdAndCohortId(orgId, cohortId).stream()
+                .map(this::toTeamResponse).toList();
     }
 
     @Override
