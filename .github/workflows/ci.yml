@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
 
       # Scans the commits of the pull request or push for committed secrets, using .gitleaks.toml.
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
