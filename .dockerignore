@@ -1,8 +1,19 @@
+# Only app/pom.xml and app/src are needed to build the image.
 .git
 .gitignore
+.github
 .idea
-app/target
-target
+.vscode
+.claude
+.vercel
+**/.DS_Store
 **/*.log
+**/*.iml
+**/target
+app/.settings
+app/src/main/resources/application.yml
+cli
 README.md
-render.yaml
+vercel.json
+Dockerfile*
+.dockerignore

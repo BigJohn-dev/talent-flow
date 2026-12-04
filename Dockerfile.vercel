@@ -11,13 +11,27 @@ RUN mvn -f app/pom.xml -B clean package -DskipTests && cp app/target/app-*.jar /
 
 FROM eclipse-temurin:21-jre
 
+# curl is used by the HEALTHCHECK below.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
+
 WORKDIR /app
 
-ENV SPRING_PROFILES_ACTIVE=prod
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom"
+ENV SPRING_PROFILES_ACTIVE=prod \
+    PORT=8080 \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom"
 
-COPY --from=builder /tmp/app.jar /app/app.jar
+COPY --from=builder --chown=app:app /tmp/app.jar /app/app.jar
 
-EXPOSE 80
+USER app
 
-CMD ["sh", "-c", "exec java -jar /app/app.jar --server.port=${PORT:-80}"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/actuator/health" || exit 1
+
+# application-prod.yml binds server.port to ${PORT:8080}, so a platform-provided PORT is honoured.
+CMD ["java", "-jar", "/app/app.jar"]
