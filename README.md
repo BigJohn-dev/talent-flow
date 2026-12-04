@@ -1,5 +1,27 @@
 # talent-flow
 
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on pushes to `development` and `main`, and on manual dispatch.
+
+| Job | What it checks |
+| --- | --- |
+| **Build and test** | `mvn -f app/pom.xml -B verify` on JDK 21. This compiles, runs the unit tests and the Testcontainers integration tests (using the runner's Docker), and generates a JaCoCo coverage report. Test reports and coverage are uploaded as the `test-reports` and `coverage-report` artifacts. |
+| **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) scans the commits in the PR or push. Rules and the test-only allowlist live in [`.gitleaks.toml`](.gitleaks.toml). |
+| **Docker image build** | Builds [Dockerfile.vercel](Dockerfile.vercel) without pushing. |
+| **Dependency review** | On pull requests, fails if new dependencies have known high or critical vulnerabilities. |
+
+[Dependabot](.github/dependabot.yml) opens weekly update PRs against `development` for Maven, the Docker base images and GitHub Actions.
+
+Integration tests use the `test` profile in [`application-test.yml`](app/src/test/resources/application-test.yml), which only holds dummy values. To run the same checks locally (Docker must be running):
+
+```sh
+mvn -f app/pom.xml -B verify
+```
+
+To make a failing test or a committed secret block merges, a repository admin must enable branch protection on `development` and `main` (**Settings > Branches**) and require the **Build and test**, **Secret scan** and **Docker image build** checks.
+
+## Deploying the API on Vercel
 ## Deployment
 
 The API ships as a single container image built from [Dockerfile.vercel](Dockerfile.vercel). The image:

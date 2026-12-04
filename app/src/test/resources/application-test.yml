@@ -1,0 +1,31 @@
+# Configuration for the "test" profile used by integration tests (see BaseIntegrationTest).
+# Tracked in git so tests run from a clean clone and in CI without a local application.yml.
+# spring.data.mongodb.uri is supplied at runtime by the Testcontainers MongoDB container.
+# All values here are dummies: never put real credentials in this file.
+spring:
+  application:
+    name: talent-flow-test
+  mail:
+    host: localhost
+    port: 2525
+    username: test
+    password: test
+  s3:
+    s3-bucket-access-key: test-access-key
+    s3-bucket-secret-key: test-secret-key
+    s3-bucket-region: us-east-1
+    s3-bucket-name: test-bucket
+
+app:
+  security:
+    jwt-secret: test-only-jwt-secret-that-is-at-least-32-bytes-long
+    jwt-expiration-minutes: 120
+    password-reset-expiry-hours: 2
+    password-reset-frontend-url: http://localhost:3000/reset-password
+    login-url: http://localhost:3000/login
+  seed:
+    admin:
+      enabled: false
+  mail:
+    from: no-reply@test.local
+    from-name: Talent Flow Test
