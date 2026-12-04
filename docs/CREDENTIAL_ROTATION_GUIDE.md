@@ -53,13 +53,15 @@ Rotate credentials:
    ```
 
 3. **Update Connection String**
-   ```bash
-   # Old format:
-   mongodb://old_user:old_password@cluster.mongodb.net/talentflow
-   
-   # New format:
-   mongodb://talentflow_user_v2:NEW_PASSWORD@cluster.mongodb.net/talentflow
-   ```
+   - Never write the connection string in source code or documentation.
+   - Keep it only in the `MONGODB_URI` secret of your local `.env.local` and deployment platform.
+   - Build it from your secret manager using these separate values:
+     - scheme: `mongodb+srv`
+     - user: from `MONGODB_USER`
+     - password: from `MONGODB_PASSWORD`
+     - host: from `MONGODB_HOST`
+     - database: from `MONGODB_DATABASE`
+   - Rotate by updating the user/password secrets, not by editing files in the repository.
 
 4. **Update Environment Variables**
    - **Local Dev**: Update `.env.local`
@@ -87,12 +89,12 @@ mongo admin -u admin -p
 use talentflow
 db.createUser({
   user: "talentflow_user_v2",
-  pwd: "NEW_STRONG_PASSWORD",
+  pwd: "<strong password from secret manager>",
   roles: [{ role: "readWrite", db: "talentflow" }]
 })
 
 # Test new user
-mongo talentflow -u talentflow_user_v2 -p NEW_STRONG_PASSWORD
+mongo talentflow -u talentflow_user_v2 -p "$MONGODB_PASSWORD"
 
 # Drop old user (after testing)
 db.dropUser("old_username")
@@ -110,13 +112,13 @@ The JWT secret is used to sign authentication tokens.
    # Or use
    node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
    
-   # Example output: vK8+2xZ9mP4nQ7wR5tY1uE3vB6mC9kD8fA7hG2jL5nM=
+   # Store the generated value in your secret manager; never commit it.
    ```
 
 2. **Update Environment Variables**
    - **Local**: `.env.local`
      ```env
-     JWT_SECRET=vK8+2xZ9mP4nQ7wR5tY1uE3vB6mC9kD8fA7hG2jL5nM=
+     JWT_SECRET=<value from secret manager>
      ```
    
    - **Production**: Update in deployment platform
@@ -142,22 +144,22 @@ The JWT secret is used to sign authentication tokens.
    ```
    Settings → SMTP & API → SMTP
    → Create a new SMTP key
-   Name: TalentFlow-Production-2026-12
+   Name: talentflow-production-<rotation-date>
    ```
 
 3. **Get New Credentials**
-   - **Host**: smtp-relay.brevo.com
-   - **Port**: 587
-   - **Username**: (your Brevo email)
-   - **Password**: (newly generated SMTP key)
+   - **Host**: `smtp-relay.brevo.com`
+   - **Port**: `587`
+   - **Username**: your Brevo account email (from secret manager)
+   - **Password**: newly generated SMTP key (from secret manager)
 
 4. **Update Environment Variables**
    ```env
    EMAIL_HOST=smtp-relay.brevo.com
    EMAIL_PORT=587
-   EMAIL_USERNAME=your-email@domain.com
-   EMAIL_PASSWORD=NEW_SMTP_KEY_HERE
-   EMAIL_FROM=noreply@yourdomain.com
+   EMAIL_USERNAME=<value from secret manager>
+   EMAIL_PASSWORD=<value from secret manager>
+   EMAIL_FROM=<value from secret manager>
    ```
 
 5. **Test Email Sending**
@@ -191,7 +193,7 @@ The JWT secret is used to sign authentication tokens.
    ```env
    CLOUDINARY_CLOUD_NAME=your-cloud-name
    CLOUDINARY_API_KEY=123456789012345
-   CLOUDINARY_API_SECRET=NEW_SECRET_HERE
+   CLOUDINARY_API_SECRET=<value from secret manager>
    ```
 
 5. **Test Media Upload**
@@ -223,8 +225,8 @@ If using S3 instead of Cloudinary:
    ```env
    S3_BUCKET_NAME=talentflow-media
    S3_BUCKET_REGION=us-east-1
-   S3_BUCKET_ACCESS_KEY=AKIAXXXXXXXXXXXXXXXX
-   S3_BUCKET_SECRET_KEY=NEW_SECRET_KEY_HERE
+   S3_BUCKET_ACCESS_KEY=<value from secret manager>
+   S3_BUCKET_SECRET_KEY=<value from secret manager>
    ```
 
 4. **Test S3 Access**
