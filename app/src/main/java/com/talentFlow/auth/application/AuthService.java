@@ -15,7 +15,7 @@ public interface AuthService {
 
     AuthResponse currentUser(Authentication authentication);
 
-    void logout();
+    void logout(String accessToken);
 
     void resetPassword(String tokenValue, String newPassword);
 

@@ -127,6 +127,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (newStatus == UserStatus.ACTIVE) {
             user.setLockedUntil(null);
             user.setFailedLoginAttempts(0);
+        } else if (newStatus != previousStatus) {
+            user.revokeAllTokens();
         }
 
         User saved = userRepository.save(user);
@@ -225,6 +227,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         user.setStatus(UserStatus.DISABLED);
         user.setLockedUntil(null);
         user.setFailedLoginAttempts(0);
+        user.revokeAllTokens();
         User saved = userRepository.save(user);
         writeAudit(actor, "USER_DEACTIVATED", "USER", saved.getId(),
                 "Soft-offboarded user. Previous status was " + previousStatus);
