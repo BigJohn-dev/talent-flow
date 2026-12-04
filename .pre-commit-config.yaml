@@ -1,0 +1,49 @@
+# Pre-commit hooks for Talent Flow
+# Install: pip install pre-commit
+# Setup: pre-commit install
+# Run manually: pre-commit run --all-files
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: ['--branch', 'main', '--branch', 'production']
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.1
+    hooks:
+      - id: gitleaks
+        name: Detect secrets with Gitleaks
+        entry: gitleaks protect --verbose --redact --staged
+        language: system
+        pass_filenames: false
+
+  - repo: local
+    hooks:
+      - id: block-env-files
+        name: Block .env files
+        entry: 'bash -c "if git diff --cached --name-only | grep -E '\.env$|\.env\.local$|\.env\..*\.local$'; then echo ERROR: .env files should not be committed!; exit 1; fi"'
+        language: system
+        pass_filenames: false
+      
+      - id: block-application-yml
+        name: Block application.yml with secrets
+        entry: 'bash -c "if git diff --cached --name-only | grep -E ''src/main/resources/application\.yml$''; then echo ERROR: application.yml should not be committed! Use application-prod.yml.example instead.; exit 1; fi"'
+        language: system
+        pass_filenames: false
+      
+      - id: check-env-example-updated
+        name: Check .env.example is updated
+        entry: bash -c 'if git diff --cached --name-only | grep -q "\.env\.local\|application\.yml"; then if ! git diff --cached --name-only | grep -q "\.env\.example"; then echo "WARNING: You may need to update .env.example"; fi; fi'
+        language: system
+        pass_filenames: false
+        stages: [commit]
+        always_run: false
