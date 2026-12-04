@@ -19,6 +19,7 @@ import com.talentFlow.course.infrastructure.repository.CourseInstructorRepositor
 import com.talentFlow.course.infrastructure.repository.CourseRepository;
 import com.talentFlow.course.web.dto.AssignInstructorsRequest;
 import com.talentFlow.course.web.dto.CourseResponse;
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -50,7 +51,17 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     @Override
     @Cacheable(value = "courses", key = "#status?.name() ?: 'all'")
     public List<CourseResponse> listCourses(CourseStatus status) {
-        List<Course> courses = status == null ? courseRepository.findAll() : courseRepository.findByStatus(status);
+        UUID orgId = TenantContextHolder.getTenantId();
+        List<Course> courses;
+        if (orgId == null) {
+            // SUPER_ADMIN: can see all courses across organizations
+            courses = status == null ? courseRepository.findAll() : courseRepository.findByStatus(status);
+        } else {
+            // ORG_ADMIN: tenant-scoped
+            courses = status == null 
+                ? courseRepository.findAllInCurrentTenant() 
+                : courseRepository.findByOrganizationIdAndStatus(orgId, status);
+        }
         return courses.stream().map(this::toCourseResponse).toList();
     }
 
@@ -204,13 +215,29 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     }
 
     private Course getCourse(UUID id) {
-        return courseRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Course not found"));
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can access any course
+            return courseRepository.findById(id)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Course not found"));
+        }
+        // ORG_ADMIN: tenant-scoped
+        return courseRepository.findByIdInCurrentTenant(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Course not found in your organization"));
     }
 
     private User getMentorUser(UUID userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        UUID orgId = TenantContextHolder.getTenantId();
+        User user;
+        if (orgId == null) {
+            // SUPER_ADMIN: can access any user
+            user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        } else {
+            // ORG_ADMIN: tenant-scoped
+            user = userRepository.findByIdInCurrentTenant(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found in your organization"));
+        }
         boolean instructor = user.getRole() == RoleName.INSTRUCTOR
                 || user.getRole() == RoleName.ORG_ADMIN
                 || user.getRole() == RoleName.SUPER_ADMIN;

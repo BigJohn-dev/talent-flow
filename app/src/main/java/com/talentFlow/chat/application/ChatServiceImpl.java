@@ -24,6 +24,7 @@ import com.talentFlow.chat.infrastructure.repository.MessageRepository;
 import com.talentFlow.chat.web.dto.*;
 import com.talentFlow.common.exception.ApiException;
 import com.talentFlow.notification.application.NotificationService;
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -61,7 +62,19 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     public Page<SearchUserResponse> searchUsers(String query, Pageable pageable) {
-        return userRepository.searchActiveUsersByQuery(query, pageable)
+        UUID orgId = TenantContextHolder.getTenantId();
+        if (orgId == null) {
+            // SUPER_ADMIN: can search across all organizations (legacy behavior)
+            return userRepository.searchActiveUsersByQuery(query, pageable)
+                    .map(user -> new SearchUserResponse(
+                            user.getId(),
+                            user.getFirstName(),
+                            user.getLastName(),
+                            user.getEmail()
+                    ));
+        }
+        // ORG_ADMIN/INSTRUCTOR/LEARNER: can only search within their organization
+        return userRepository.searchActiveUsersByOrganizationIdAndQuery(orgId, query, pageable)
                 .map(user -> new SearchUserResponse(
                         user.getId(),
                         user.getFirstName(),

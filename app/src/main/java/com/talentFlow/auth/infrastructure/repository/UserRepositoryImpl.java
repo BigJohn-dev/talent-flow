@@ -55,6 +55,13 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
 
     private Page<User> run(RoleName role, UserStatus status, String query, Pageable pageable) {
         Document filter = new Document("role", role.name());
+        
+        // Add tenant/organization scoping
+        UUID tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null) {
+            filter.append("organization.$id", tenantId);
+        }
+        
         if (status != null) {
             filter.append("status", status.name());
         }
