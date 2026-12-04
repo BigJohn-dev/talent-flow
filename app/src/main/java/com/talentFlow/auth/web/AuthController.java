@@ -1,6 +1,7 @@
 package com.talentFlow.auth.web;
 
 import com.talentFlow.auth.application.AuthService;
+import com.talentFlow.auth.infrastructure.security.JwtAuthenticationFilter;
 import com.talentFlow.auth.web.dto.AuthResponse;
 import com.talentFlow.auth.web.dto.LoginRequest;
 import com.talentFlow.auth.web.dto.LoginResponse;
@@ -8,6 +9,7 @@ import com.talentFlow.auth.web.dto.RegisterRequest;
 import com.talentFlow.auth.web.dto.RegisterResponse;
 import com.talentFlow.auth.web.dto.ResetPasswordRequest;
 import com.talentFlow.common.response.ApiMessageResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -42,8 +44,8 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<ApiMessageResponse> logout() {
-        authService.logout();
+    public ResponseEntity<ApiMessageResponse> logout(HttpServletRequest request) {
+        authService.logout(JwtAuthenticationFilter.resolveBearerToken(request));
         return ResponseEntity.ok(new ApiMessageResponse("Logged out successfully"));
     }
 

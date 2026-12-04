@@ -39,4 +39,14 @@ public class User extends BaseEntity implements TenantAware {
     private LocalDateTime lockedUntil;
 
     private LocalDateTime lastLoginAt;
+
+    /**
+     * Embedded in every issued JWT as the {@code ver} claim. Incrementing it invalidates
+     * every token issued to this user before the change (password reset, deactivation, ...).
+     */
+    private int tokenVersion;
+
+    public void revokeAllTokens() {
+        this.tokenVersion++;
+    }
 }

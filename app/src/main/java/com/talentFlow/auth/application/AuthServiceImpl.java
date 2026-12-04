@@ -12,6 +12,7 @@ import com.talentFlow.auth.web.dto.LoginResponse;
 import com.talentFlow.auth.web.dto.RegisterRequest;
 import com.talentFlow.auth.web.dto.RegisterResponse;
 import com.talentFlow.auth.infrastructure.security.JwtService;
+import com.talentFlow.auth.infrastructure.security.TokenRevocationService;
 import com.talentFlow.common.exception.ApiException;
 import com.talentFlow.organization.domain.Organization;
 import com.talentFlow.organization.infrastructure.repository.OrganizationRepository;
@@ -41,6 +42,7 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TokenRevocationService tokenRevocationService;
 
     @Value("${app.security.password-reset-expiry-hours:2}")
     private long passwordResetExpiryHours;
@@ -73,7 +75,11 @@ public class AuthServiceImpl implements AuthService {
         user.setLockedUntil(null);
 
         User savedUser = userRepository.save(user);
-        String accessToken = jwtService.generateToken(savedUser.getEmail(), savedOrganization.getId());
+        String accessToken = jwtService.generateToken(
+                savedUser.getEmail(),
+                savedOrganization.getId(),
+                savedUser.getTokenVersion()
+        );
 
         return new RegisterResponse(
                 savedOrganization.getId(),
@@ -104,7 +110,8 @@ public class AuthServiceImpl implements AuthService {
             User savedUser = userRepository.save(user);
             String accessToken = jwtService.generateToken(
                     savedUser.getEmail(),
-                    savedUser.getOrganization() == null ? null : savedUser.getOrganization().getId()
+                    savedUser.getOrganization() == null ? null : savedUser.getOrganization().getId(),
+                    savedUser.getTokenVersion()
             );
 
             return new LoginResponse(
@@ -133,7 +140,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void logout() {
+    public void logout(String accessToken) {
+        tokenRevocationService.revoke(accessToken);
         SecurityContextHolder.clearContext();
     }
 
@@ -153,6 +161,7 @@ public class AuthServiceImpl implements AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
+        user.revokeAllTokens();
 
         token.setUsedAt(LocalDateTime.now());
         userRepository.save(user);

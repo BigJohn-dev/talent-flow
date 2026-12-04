@@ -1,5 +1,6 @@
 package com.talentFlow.progress.infrastructure.config;
 
+import com.talentFlow.tenant.TenantContextTaskDecorator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.TaskExecutor;
@@ -19,6 +20,8 @@ public class AsyncConfig {
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(100);
         executor.setThreadNamePrefix("progress-worker-");
+        // Copy the caller's tenant into the worker thread (see TenantContextHolder threading rule).
+        executor.setTaskDecorator(new TenantContextTaskDecorator());
         executor.initialize();
         return executor;
     }

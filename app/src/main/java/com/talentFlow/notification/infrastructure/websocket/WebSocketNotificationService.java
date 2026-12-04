@@ -38,6 +38,10 @@ public class WebSocketNotificationService implements NotificationService {
 
         Notification storedNotification = new Notification();
         storedNotification.setUser(user);
+        // Attribute the notification to the recipient's organization explicitly, so it never depends on
+        // (or inherits a wrong) thread-local tenant when sent from background jobs. Recipients without an
+        // organization (super admins) fall back to the current tenant context.
+        storedNotification.setOrganization(user.getOrganization());
         storedNotification.setType(type == null ? "INFO" : type);
         storedNotification.setTitle(title == null ? "Notification" : title);
         storedNotification.setMessage(message == null ? "" : message);

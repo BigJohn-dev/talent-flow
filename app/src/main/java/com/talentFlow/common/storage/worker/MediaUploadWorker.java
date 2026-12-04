@@ -17,6 +17,7 @@ import com.talentFlow.course.domain.enums.MaterialUploadStatus;
 import com.talentFlow.course.infrastructure.repository.CourseMaterialRepository;
 import com.talentFlow.course.infrastructure.repository.CourseRepository;
 import com.talentFlow.course.infrastructure.repository.LessonRepository;
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -44,11 +46,19 @@ public class MediaUploadWorker {
 
     @Scheduled(fixedDelay = 5000)
     public void processPendingUploads() {
-        List<MediaUploadJob> jobs = mediaUploadJobRepository
-                .findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(UploadStatus.PENDING, LocalDateTime.now());
-        for (MediaUploadJob job : jobs) {
-            processSingleJob(job.getId());
-        }
+        // Jobs from every organization are polled, so the lookup itself runs without a tenant.
+        TenantContextHolder.runAs(null, () -> {
+            List<MediaUploadJob> jobs = mediaUploadJobRepository
+                    .findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(UploadStatus.PENDING, LocalDateTime.now());
+            for (MediaUploadJob job : jobs) {
+                // Each job is processed in the context of the organization that created it.
+                TenantContextHolder.runAs(tenantOf(job), () -> processSingleJob(job.getId()));
+            }
+        });
+    }
+
+    private static UUID tenantOf(MediaUploadJob job) {
+        return job.getOrganization() == null ? null : job.getOrganization().getId();
     }
 
     public void processSingleJob(java.util.UUID jobId) {
@@ -161,7 +171,10 @@ public class MediaUploadWorker {
     }
 
     private void notifyAdminEscalation(MediaUploadJob job) {
-        List<User> adminUsers = userRepository.findByRole(RoleName.SUPER_ADMIN, Pageable.unpaged()).getContent();
+        // Super admins belong to no organization, so look them up outside the job's tenant scope.
+        List<User> adminUsers = new java.util.ArrayList<>();
+        TenantContextHolder.runAs(null, () -> adminUsers.addAll(
+                userRepository.findByRole(RoleName.SUPER_ADMIN, Pageable.unpaged()).getContent()));
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("jobId", job.getId());
