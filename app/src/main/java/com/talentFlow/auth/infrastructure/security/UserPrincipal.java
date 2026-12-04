@@ -20,6 +20,7 @@ public class UserPrincipal implements UserDetails {
     private final String passwordHash;
     private final boolean enabled;
     private final boolean accountNonLocked;
+    private final int tokenVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(
@@ -29,6 +30,7 @@ public class UserPrincipal implements UserDetails {
             String passwordHash,
             boolean enabled,
             boolean accountNonLocked,
+            int tokenVersion,
             Collection<? extends GrantedAuthority> authorities
     ) {
         this.id = id;
@@ -37,6 +39,7 @@ public class UserPrincipal implements UserDetails {
         this.passwordHash = passwordHash;
         this.enabled = enabled;
         this.accountNonLocked = accountNonLocked;
+        this.tokenVersion = tokenVersion;
         this.authorities = authorities;
     }
 
@@ -55,6 +58,7 @@ public class UserPrincipal implements UserDetails {
                 user.getPasswordHash(),
                 enabled,
                 accountNonLocked,
+                user.getTokenVersion(),
                 authorities
         );
     }
@@ -65,6 +69,10 @@ public class UserPrincipal implements UserDetails {
 
     public UUID getOrganizationId() {
         return organizationId;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
     }
 
     @Override
