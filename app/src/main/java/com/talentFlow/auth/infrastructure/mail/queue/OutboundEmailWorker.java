@@ -1,5 +1,6 @@
 package com.talentFlow.auth.infrastructure.mail.queue;
 
+import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,8 +30,16 @@ public class OutboundEmailWorker {
     @Value("${app.mail.reply-to:${app.mail.from:}}")
     private String replyToAddress;
 
+    /**
+     * Outbound email jobs are not tenant-aware, so the worker deliberately runs with no tenant context
+     * (see the threading rule on TenantContextHolder) instead of whatever a pooled thread might hold.
+     */
     @Scheduled(fixedDelay = 5000)
     public void processPendingEmails() {
+        TenantContextHolder.runAs(null, this::processPendingEmailsInternal);
+    }
+
+    private void processPendingEmailsInternal() {
         List<OutboundEmailJob> jobs = outboundEmailJobRepository
                 .findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(
                         EmailJobStatus.PENDING, LocalDateTime.now());
@@ -46,6 +55,10 @@ public class OutboundEmailWorker {
 
     @Scheduled(fixedDelay = 60000, initialDelay = 10000)
     public void recoverStuckJobs() {
+        TenantContextHolder.runAs(null, this::recoverStuckJobsInternal);
+    }
+
+    private void recoverStuckJobsInternal() {
         LocalDateTime staleCutoff = LocalDateTime.now().minusMinutes(5);
         List<OutboundEmailJob> staleJobs = outboundEmailJobRepository
                 .findTop20ByStatusAndUpdatedAtLessThanEqualOrderByUpdatedAtAsc(
