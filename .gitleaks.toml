@@ -1,0 +1,13 @@
+# Gitleaks configuration used by the CI secret scan (.github/workflows/ci.yml).
+# Extends the default ruleset; only paths holding deliberately fake test values are allowlisted.
+title = "talent-flow gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dummy credentials used only by tests"
+paths = [
+  '''^app/src/test/resources/application-test\.yml$''',
+  '''^app/src/test/java/.*Test\.java$''',
+]
