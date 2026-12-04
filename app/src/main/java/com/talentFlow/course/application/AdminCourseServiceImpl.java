@@ -21,8 +21,6 @@ import com.talentFlow.course.web.dto.AssignInstructorsRequest;
 import com.talentFlow.course.web.dto.CourseResponse;
 import com.talentFlow.tenant.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -49,7 +47,6 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     private final NotificationService notificationService;
 
     @Override
-    @Cacheable(value = "courses", key = "#status?.name() ?: 'all'")
     public List<CourseResponse> listCourses(CourseStatus status) {
         UUID orgId = TenantContextHolder.getTenantId();
         List<Course> courses;
@@ -66,7 +63,6 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     }
 
     @Override
-    @CacheEvict(value = "courses", allEntries = true)
     public CourseResponse publishCourse(UUID courseId, User actor) {
         Course course = getCourse(courseId);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
@@ -81,7 +77,6 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     }
 
     @Override
-    @CacheEvict(value = "courses", allEntries = true)
     public CourseResponse unpublishCourse(UUID courseId, User actor) {
         Course course = getCourse(courseId);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
@@ -96,7 +91,6 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     }
 
     @Override
-    @CacheEvict(value = "courses", allEntries = true)
     public CourseResponse archiveCourse(UUID courseId, User actor) {
         Course course = getCourse(courseId);
         course.setStatus(CourseStatus.ARCHIVED);
@@ -108,7 +102,6 @@ public class AdminCourseServiceImpl implements AdminCourseService {
     }
 
     @Override
-    @CacheEvict(value = "courses", allEntries = true)
     public CourseResponse assignInstructors(UUID courseId, AssignInstructorsRequest request, User actor) {
         Course course = getCourse(courseId);
         User primaryInstructor = getMentorUser(request.primaryInstructorId());
